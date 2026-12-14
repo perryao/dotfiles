@@ -5,21 +5,30 @@ export ZSH=~/.oh-my-zsh
 # it'll load a random theme each time that oh-my-zsh is loaded.
 # See https://github.com/robbyrussell/oh-my-zsh/wiki/Themes
 ZSH_THEME=""
+# Drop duplicate PATH/fpath entries.
+typeset -U path fpath
 fpath+=$HOME/.zsh/pure
+# Moved here, before oh-my-zsh, so oh-my-zsh's single compinit call picks the
+# directory up. Docker Desktop's version also ran a second, uncached compinit.
+# The following lines have been added by Docker Desktop to enable Docker CLI completions.
+fpath=(~/.docker/completions $fpath)
+# End of Docker CLI completions
 plugins=(
-  git 
+  git
   tmux
   kubectl
   z
 )
-if [ $commands[fzf] ]; then
-  export FZF_BASE=$(which fzf)
+if (( $+commands[fzf] )); then
+  export FZF_BASE=$commands[fzf]
   plugins+=(fzf)
 fi
-ZSH_TMUX_AUTOSTART=true
+ZSH_TMUX_AUTOSTART=false
 ZSH_TMUX_AUTOSTART_ONCE=false
 ZSH_TMUX_AUTOQUIT=true
 ZSH_TMUX_AUTOCONNECT=false
+# Skip compaudit's permission scan of every fpath directory on each startup.
+ZSH_DISABLE_COMPFIX=true
 source $ZSH/oh-my-zsh.sh
 
 # autoload
@@ -31,32 +40,26 @@ autoload -U +X bashcompinit && bashcompinit
 prompt pure
 
 #completion
-complete -o nospace -C /usr/local/bin/terraform terraform
+(( $+commands[terraform] )) && complete -o nospace -C $commands[terraform] terraform
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
 # aliases
-alias v="/usr/local/bin/nvim"
-alias v.="/usr/local/bin/nvim ."
+alias v="nvim"
+alias v.="nvim ."
 
 for file in ~/.alias_*; do
     . "$file"
 done
 
 # OS Specific config
-source "${ZDOTDIR:-${HOME}}/.`uname`.zshrc"
-case `uname` in
-  Darwin)
-    # commands for OS X go here
-    . `brew --prefix`/etc/profile.d/z.sh
-  ;;
-  Linux)
-    # commands for Linux go here
-  ;;
+case $OSTYPE in
+  darwin*) _os=Darwin ;;
+  linux*)  _os=Linux ;;
+  *)       _os=$(uname) ;;
 esac
-
-if [ $commands[kubectl] ]; then
-  source <(kubectl completion zsh)
-fi
+source "${ZDOTDIR:-${HOME}}/.${_os}.zshrc"
+# `z` comes from the oh-my-zsh z plugin. kubectl completion comes from the
+# oh-my-zsh kubectl plugin, which caches it and refreshes it in the background.
 
 export FZF_DEFAULT_COMMAND='rg --files --hidden -g "!.git"'
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
@@ -78,19 +81,18 @@ export PATH="$HOME/.yarn/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 export PATH="$HOME/.gem/ruby/2.5.0/bin:$PATH"
 
-# for scalaenv: https://github.com/scalaenv/scalaenv#installation
-export PATH="${HOME}/.scalaenv/bin:${PATH}"
-eval "$(scalaenv init -)"
+# scalaenv and sbtenv were initialized here (about 450ms per shell including
+# rehash) but had no versions installed. To restore, see git history.
 
-# for sbtenv: https://github.com/sbtenv/sbtenv#installation
-export PATH="${HOME}/.sbtenv/bin:${PATH}"
-eval "$(sbtenv init -)"
-
-# for pyenv: https://github.com/pyenv/pyenv#homebrew-on-macos
-eval "$(pyenv init --path)"
+# pyenv: put shims on PATH directly instead of `eval "$(pyenv init --path)"`,
+# which starts a bash subprocess and runs `pyenv rehash` on every shell.
+# `pyenv install` rehashes on its own; run `pyenv rehash` by hand if a new
+# command from a pip install is not found.
+export PYENV_ROOT="$HOME/.pyenv"
+path=($PYENV_ROOT/shims $path)
 export PIPENV_VENV_IN_PROJECT="enabled"
 
-export EDITOR=$(which nvim)
+export EDITOR=$commands[nvim]
 
 # Helper Functions
 export_proxy_vars() {
@@ -154,7 +156,7 @@ proxy_off() {
 test -e "${HOME}/.iterm2_shell_integration.zsh" && source "${HOME}/.iterm2_shell_integration.zsh"
 
 # OS Specific config that needs to run last
-case `uname` in
+case $_os in
   Darwin)
     # commands for OS X go here
     source ${HOMEBREW_PREFIX}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
@@ -162,9 +164,13 @@ case `uname` in
     source ${HOMEBREW_PREFIX}/etc/zsh-kubectl-prompt/kubectl.zsh
 
     source ${HOMEBREW_PREFIX}/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/completion.zsh.inc
-    source ${HOMEBREW_PREFIX}/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/completion.zsh.inc
   ;;
   Linux)
     # commands for Linux go here
   ;;
 esac
+unset _os
+
+# Machine-specific settings and secrets.
+# This file lives only in $HOME and is not tracked in the dotfiles repo.
+[[ -r ~/.zshrc.local ]] && source ~/.zshrc.local
