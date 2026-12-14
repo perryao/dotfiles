@@ -1,15 +1,11 @@
 # vim: set ft=zsh:
 
-# source homebrew autocomplete
-if type brew &>/dev/null; then
-  FPATH=$(brew --prefix)/share/zsh/site-functions:$FPATH
-
-  autoload -Uz compinit
-  compinit
-fi
+# Homebrew completions: /opt/homebrew/share/zsh/site-functions is already on
+# fpath (from `brew shellenv` in .zprofile) before oh-my-zsh runs compinit.
+# A second `compinit` call here used to rebuild ~/.zcompdump on every shell.
 
 # Add Visual Studio Code (code)
-export PATH="\$PATH:/Applications/Visual Studio Code.app/Contents/Resources/app/bin:$PATH"
+path+=("/Applications/Visual Studio Code.app/Contents/Resources/app/bin")
 
 
 # fix for jabba installed through homebrew
@@ -26,6 +22,13 @@ _jabba() {
     return ${exit_code}
 }
 
-if [ ! -z "$(_jabba alias default)" ]; then
-    _jabba use default
+# Equivalent of `_jabba use default`, without running jabba twice per shell.
+if [[ -r $JABBA_HOME/default.alias ]]; then
+    _jabba_default=$(<$JABBA_HOME/default.alias)
+    if [[ -d $JABBA_HOME/jdk/$_jabba_default/Contents/Home ]]; then
+        export JAVA_HOME_BEFORE_JABBA=$JAVA_HOME
+        export JAVA_HOME=$JABBA_HOME/jdk/$_jabba_default/Contents/Home
+        path=($JAVA_HOME/bin $path)
+    fi
+    unset _jabba_default
 fi
